@@ -123,6 +123,29 @@ for f in "$E1" "$E2"; do curl -s -o /dev/null -c "$f" -X POST -d '{"username":"e
 chk "password: change" "$(code -b $E1 -X POST -d '{"old":"evepass123","new":"evepass456"}' $B/api/password)" 200
 chk "password: the session that changed it stays" "$(code -b $E1 $B/api/me)" 200
 chk "password: other sessions are signed out" "$(code -b $E2 $B/api/me)" 401
+
+# --- two-step login ---
+# The code an authenticator app would show. $2 moves it by that many 30-second steps.
+totp(){ python3 -c 'import sys,hmac,hashlib,base64,struct,time
+h=hmac.new(base64.b32decode(sys.argv[1]),struct.pack(">Q",int(time.time())//30+int(sys.argv[2])),hashlib.sha1).digest()
+o=h[-1]&15
+print("%06d"%((struct.unpack(">I",h[o:o+4])[0]&0x7fffffff)%1000000))' "$1" "${2:-0}" | tr -d '\r'; }
+$C -X POST -d '{"name":"tina","password":"tinapass123","quota_gb":1}' $B/api/users/add >/dev/null
+TJ="$T/tina"
+tlogin(){ code -c "$TJ.new" -X POST -d "{\"username\":\"tina\",\"password\":\"tinapass123\",\"code\":\"$1\"}" $B/api/login; }
+chk "2fa: off by default, password is enough" "$(code -c $TJ -X POST -d '{"username":"tina","password":"tinapass123"}' $B/api/login)" 200
+chk "2fa: login required" "$(code $B/api/totp)" 401
+SECRET=$(curl -s -b $TJ -X POST -d '{"password":"tinapass123"}' $B/api/totp/setup | sed 's/.*"secret":"\([A-Z2-7]*\)".*/\1/')
+CODE=$(totp "$SECRET")
+RECOVERY=$(curl -s -b $TJ -X POST -d "{\"password\":\"tinapass123\",\"secret\":\"$SECRET\",\"code\":\"$CODE\"}" $B/api/totp/enable | sed 's/.*"recovery_codes":\["\([0-9a-f]*\)".*/\1/')
+chk "2fa: turned on" "$(curl -s -b $TJ $B/api/totp | grep -c '"enabled":true')" 1
+chk "2fa: password alone is refused" "$(tlogin '')" 401
+chk "2fa: a used code is refused" "$(tlogin "$CODE")" 401
+chk "2fa: next code signs in" "$(tlogin "$(totp "$SECRET" 1)")" 200
+chk "2fa: recovery code signs in" "$(tlogin "$RECOVERY")" 200
+chk "2fa: recovery code works only once" "$(tlogin "$RECOVERY")" 401
+chk "2fa: turned off" "$(code -b $TJ -X POST -d '{"password":"tinapass123"}' $B/api/totp/disable)" 200
+chk "2fa: password is enough again" "$(tlogin '')" 200
 # --- links end with their file; drive downloads never open as pages ---
 echo first > "$T/l.txt"; $C -X PUT --data-binary @$T/l.txt "$B/api/upload?path=/&name=linked.txt" >/dev/null
 LK=$($C -X POST -d '{"path":"/linked.txt","hours":1}' $B/api/share | sed 's/.*"url":"\([^"]*\)".*/\1/')

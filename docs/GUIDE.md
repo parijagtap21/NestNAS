@@ -387,6 +387,22 @@ On Windows, start the scheduled task:
 schtasks /Run /TN NestNAS
 ```
 
+## Two-step login
+
+Each person can turn this on for their own account in **Settings → Two-step login**. Scan the QR code with an authenticator app (Google Authenticator, Aegis and similar), then enter the code it shows. Signing in then asks for a code after the password.
+
+You get 8 recovery codes, shown once. Each one signs you in once if you lose your phone.
+
+The network drive (WebDAV) still asks only for the username and password.
+
+If someone is locked out, stop NestNAS and run this on the computer it runs on, then start it again:
+
+```bash
+nestnas user disable-2fa NAME
+```
+
+Add `--home "PATH"` if NestNAS does not use its default settings folder.
+
 ## Ports
 
 | Port | Reachable from | Serves |

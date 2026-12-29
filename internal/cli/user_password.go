@@ -24,18 +24,19 @@ var (
 	errPasswordSave     = errors.New("Could not save the password. Check the settings folder permissions.")
 )
 
-// User runs `nestnas user reset-password`.
+// User runs `nestnas user reset-password` and `nestnas user disable-2fa`.
 func User(args []string) {
-	if len(args) == 0 || args[0] != "reset-password" {
-		fmt.Fprintln(os.Stderr, "Usage: nestnas user reset-password [--home DIR] <name>")
+	const usage = "Usage: nestnas user reset-password|disable-2fa [--home DIR] <name>"
+	if len(args) == 0 || (args[0] != "reset-password" && args[0] != "disable-2fa") {
+		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2)
 	}
 
-	fs := flag.NewFlagSet("user reset-password", flag.ContinueOnError)
+	fs := flag.NewFlagSet("user "+args[0], flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	home := fs.String("home", app.DefaultHome(), "NestNAS settings folder")
 	if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 1 {
-		fmt.Fprintln(os.Stderr, "Usage: nestnas user reset-password [--home DIR] <name>")
+		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2)
 	}
 
@@ -51,7 +52,7 @@ func User(args []string) {
 	settingsLock, err := config.AcquireLock(*home)
 	if err != nil {
 		if errors.Is(err, config.ErrLocked) {
-			fmt.Fprintln(os.Stderr, "NestNAS is using these settings. Stop it before resetting the password.")
+			fmt.Fprintln(os.Stderr, "NestNAS is using these settings. Stop it before changing an account.")
 		} else {
 			fmt.Fprintln(os.Stderr, "Could not lock NestNAS settings. Check the --home folder and permissions.")
 		}
@@ -73,6 +74,15 @@ func User(args []string) {
 	if _, ok := st.User(name); !ok {
 		fmt.Fprintln(os.Stderr, errUserNotFound)
 		os.Exit(1)
+	}
+
+	if args[0] == "disable-2fa" {
+		if err := st.DisableTOTP(name); err != nil {
+			fmt.Fprintln(os.Stderr, "Could not turn off two-step login. Check the settings folder permissions.")
+			os.Exit(1)
+		}
+		fmt.Println("Two-step login is off for " + name + ".")
+		return
 	}
 
 	password, err := readPassword("New password: ")

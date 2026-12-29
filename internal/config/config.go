@@ -26,6 +26,10 @@ type User struct {
 	Hash       string `json:"hash"` // "<iterations>$<hex>"; bare hex = auth.LegacyIterations
 	Admin      bool   `json:"admin"`
 	QuotaBytes int64  `json:"quota_bytes"`
+
+	TOTPSecret    string   `json:"totp_secret,omitempty"`    // base32; "" = two-factor login is off
+	TOTPLastStep  int64    `json:"totp_last_step,omitempty"` // time step of the last accepted code
+	RecoveryCodes []string `json:"recovery_codes,omitempty"` // SHA-256 of each unused recovery code
 }
 
 type Share struct {

@@ -109,6 +109,10 @@ func New(st *config.Store, version string, port int) *Server {
 
 	m.HandleFunc("/api/me", s.authed(s.me))
 	m.HandleFunc("/api/password", s.authed(s.changePassword))
+	m.HandleFunc("/api/totp", s.authed(s.totpStatus))
+	m.HandleFunc("/api/totp/setup", s.authed(s.totpSetup))
+	m.HandleFunc("/api/totp/enable", s.authed(s.totpEnable))
+	m.HandleFunc("/api/totp/disable", s.authed(s.totpDisable))
 	m.HandleFunc("/api/list", s.authed(s.list))
 	m.HandleFunc("/api/folder-shares", s.authed(s.shareMutation(s.folderShares)))
 	m.HandleFunc("/api/folder-shares/revoke", s.authed(s.shareMutation(s.revokeFolderShare)))

@@ -243,7 +243,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		jerr(w, 405, "POST only")
 		return
 	}
-	var d struct{ Username, Password string }
+	var d struct{ Username, Password, Code string }
 	if !readJSON(w, r, &d) {
 		return
 	}
@@ -253,10 +253,24 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, ok := s.st.Authenticate(strings.ToLower(strings.TrimSpace(d.Username)), d.Password)
-	done(!ok)
+	code := strings.TrimSpace(d.Code)
+	needCode := ok && u.TOTPSecret != ""
+	codeOK := needCode && code != "" &&
+		(s.st.UseTOTPCode(u.Name, code, time.Now()) || s.st.UseRecoveryCode(u.Name, code))
+	wrongCode := needCode && code != "" && !codeOK
+	done(!ok || wrongCode) // a wrong code counts like a wrong password
 	if !ok {
 		time.Sleep(time.Second)
 		jerr(w, 401, "Wrong username or password")
+		return
+	}
+	if needCode && !codeOK {
+		msg := "Enter the code from your authenticator app"
+		if wrongCode {
+			time.Sleep(time.Second)
+			msg = "That code is wrong or already used"
+		}
+		jsonOut(w, 401, map[string]interface{}{"error": msg, "code_required": true})
 		return
 	}
 	s.startSession(w, r, u, nil)
